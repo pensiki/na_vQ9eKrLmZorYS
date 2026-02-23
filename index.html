@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Naver 뉴스 검색</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<!-- SheetJS for Excel export -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root {
+  --green: #03C75A;
+  --dark: #0c0c0c;
+  --panel: #161616;
+  --panel2: #1e1e1e;
+  --border: #2c2c2c;
+  --text: #e8e8e8;
+  --muted: #5a5a5a;
+  --muted2: #888;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--dark); color: var(--text); font-family: 'Noto Sans KR', sans-serif; min-height: 100vh; }
+
+.header {
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  padding: 16px 28px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  position: sticky; top: 0; z-index: 200;
+}
+.logo { font-family: 'Space Mono', monospace; font-size: 11px; font-weight: 700; color: #000; background: var(--green); padding: 5px 10px; border-radius: 4px; letter-spacing: 1px; }
+.header-title { font-size: 14px; font-weight: 500; }
+.header-sub { margin-left: auto; font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted2); }
+
+.layout { display: flex; min-height: calc(100vh - 54px); }
+.sidebar {
+  width: 290px; flex-shrink: 0;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  padding: 24px 18px;
+  height: calc(100vh - 54px);
+  overflow-y: auto;
+  position: sticky; top: 54px;
+}
+.main { flex: 1; padding: 28px; overflow-x: hidden; min-width: 0; }
+
+.s-section { margin-bottom: 22px; }
+.s-label {
+  font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted);
+  letter-spacing: 2px; text-transform: uppercase;
+  margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+}
+.form-group { margin-bottom: 11px; }
+label { display: block; font-size: 11px; color: var(--muted2); margin-bottom: 5px; font-family: 'Space Mono', monospace; }
+input, select {
+  width: 100%; background: var(--panel2); border: 1px solid var(--border);
+  color: var(--text); padding: 9px 12px; border-radius: 6px;
+  font-size: 13px; font-family: 'Noto Sans KR', sans-serif; outline: none; transition: border-color 0.2s;
+}
+input:focus, select:focus { border-color: var(--green); }
+input::placeholder { color: var(--muted); }
+
+.tab-row {
+  display: flex; background: var(--panel2); border-radius: 6px;
+  padding: 3px; margin-bottom: 11px; border: 1px solid var(--border);
+}
+.tab-btn {
+  flex: 1; padding: 6px; font-size: 11px; font-family: 'Space Mono', monospace;
+  border: none; background: transparent; color: var(--muted2); cursor: pointer; border-radius: 4px; transition: all 0.2s;
+}
+.tab-btn.active { background: var(--green); color: #000; font-weight: 700; }
+
+.date-single { display: none; }
+.date-range { display: none; }
+.date-single.show { display: block; }
+.date-range.show { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+.search-btn {
+  width: 100%; padding: 13px; background: var(--green); color: #000;
+  border: none; border-radius: 6px; font-size: 14px; font-weight: 700;
+  font-family: 'Noto Sans KR', sans-serif; cursor: pointer; transition: opacity 0.2s; margin-top: 4px;
+}
+.search-btn:hover { opacity: 0.85; }
+.search-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+.stop-btn {
+  width: 100%; padding: 10px; background: transparent; color: #ff6b6b;
+  border: 1px solid #ff6b6b; border-radius: 6px; font-size: 13px; font-weight: 700;
+  font-family: 'Noto Sans KR', sans-serif; cursor: pointer; transition: all 0.2s; margin-top: 8px; display: none;
+}
+.stop-btn:hover { background: rgba(255,107,107,0.1); }
+.stop-btn.show { display: block; }
+
+.api-toggle { font-size: 11px; color: var(--muted2); cursor: pointer; font-family: 'Space Mono', monospace; margin-bottom: 10px; display: flex; align-items: center; gap: 5px; }
+.api-toggle:hover { color: var(--green); }
+.api-hidden { display: none; }
+.api-hidden.show { display: block; }
+
+/* PROGRESS */
+.progress-wrap {
+  display: none;
+  background: var(--panel); border: 1px solid var(--border);
+  border-radius: 10px; padding: 20px; margin-bottom: 20px;
+}
+.progress-wrap.show { display: block; }
+.progress-top { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.spinner { width: 16px; height: 16px; border: 2px solid rgba(3,199,90,0.3); border-top-color: var(--green); border-radius: 50%; animation: spin 0.7s linear infinite; flex-shrink: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.progress-label { font-size: 13px; color: var(--text); }
+.progress-sub { font-size: 11px; color: var(--muted2); font-family: 'Space Mono', monospace; margin-top: 2px; }
+.progress-track { height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
+.progress-bar { height: 100%; background: var(--green); border-radius: 3px; transition: width 0.3s ease; width: 0%; }
+
+/* STATUS */
+.status-bar { display: none; align-items: center; gap: 10px; padding: 12px 16px; background: rgba(255,80,80,0.07); border: 1px solid rgba(255,80,80,0.3); color: #ff6b6b; border-radius: 8px; margin-bottom: 20px; font-size: 13px; }
+.status-bar.show { display: flex; }
+
+/* STATS */
+.stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+.stat-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.stat-num { font-family: 'Space Mono', monospace; font-size: 24px; font-weight: 700; color: var(--green); line-height: 1; margin-bottom: 6px; }
+.stat-label { font-size: 11px; color: var(--muted2); }
+
+.charts-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 20px; }
+.chart-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; }
+.chart-title { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 14px; }
+
+.bar-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.bar-label { font-size: 12px; color: var(--text); width: 100px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-track { flex: 1; height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--green); border-radius: 4px; transition: width 0.5s ease; }
+.bar-count { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--muted2); width: 28px; text-align: right; flex-shrink: 0; }
+
+/* timeline */
+.timeline-bars { display: flex; align-items: flex-end; gap: 3px; height: 110px; overflow-x: auto; padding-bottom: 4px; padding-top: 18px; }
+.tl-col { flex-shrink: 0; min-width: 20px; display: flex; flex-direction: column; align-items: center; gap: 3px; position: relative; }
+.tl-bar { width: 100%; background: rgba(3,199,90,0.35); border-radius: 3px 3px 0 0; min-height: 2px; transition: background 0.2s; cursor: pointer; }
+.tl-bar:hover { background: var(--green); }
+.tl-count { font-size: 9px; color: var(--muted2); font-family: 'Space Mono', monospace; position: absolute; top: -16px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+.tl-count.zero { opacity: 0; }
+.tl-label { font-size: 9px; color: var(--muted); font-family: 'Space Mono', monospace; white-space: nowrap; }
+
+/* custom tooltip */
+#chartTooltip {
+  position: fixed; z-index: 9999; pointer-events: none;
+  background: #222; border: 1px solid var(--green); border-radius: 6px;
+  padding: 6px 11px; font-size: 12px; color: var(--text);
+  font-family: 'Space Mono', monospace; white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  opacity: 0; transition: opacity 0.15s;
+}
+#chartTooltip.show { opacity: 1; }
+
+/* WORD CLOUD */
+.wordcloud-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; margin-bottom: 20px; }
+.wordcloud-canvas { width: 100%; height: 220px; position: relative; overflow: hidden; }
+.word-tag {
+  display: inline-block;
+  position: absolute;
+  cursor: pointer;
+  font-family: 'Noto Sans KR', sans-serif;
+  font-weight: 700;
+  transition: opacity 0.2s, transform 0.15s;
+  white-space: nowrap;
+}
+.word-tag:hover { opacity: 0.75; transform: scale(1.08); }
+
+/* RESULTS */
+.results-header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.results-count { font-size: 13px; color: var(--muted2); }
+.results-count b { color: var(--green); font-size: 20px; font-family: 'Space Mono', monospace; }
+.action-btns { display: flex; gap: 8px; margin-left: auto; }
+.action-btn { padding: 7px 14px; background: transparent; border: 1px solid var(--border); color: var(--text); border-radius: 6px; font-size: 11px; font-family: 'Space Mono', monospace; cursor: pointer; transition: all 0.2s; }
+.action-btn:hover { border-color: var(--green); color: var(--green); }
+
+/* search filter */
+.filter-row { display: flex; gap: 8px; margin-bottom: 14px; }
+.filter-input { flex: 1; background: var(--panel2); border: 1px solid var(--border); color: var(--text); padding: 8px 12px; border-radius: 6px; font-size: 13px; font-family: 'Noto Sans KR', sans-serif; outline: none; transition: border-color 0.2s; }
+.filter-input:focus { border-color: var(--green); }
+.filter-input::placeholder { color: var(--muted); }
+
+.news-list { display: flex; flex-direction: column; gap: 8px; }
+.news-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 15px 18px; transition: border-color 0.2s, transform 0.15s; }
+.news-card:hover { border-color: rgba(3,199,90,0.35); transform: translateX(2px); }
+.news-card.hidden { display: none; }
+.news-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; flex-wrap: wrap; }
+.news-idx { font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); background: var(--panel2); padding: 2px 6px; border-radius: 3px; }
+.news-src { font-size: 11px; font-weight: 700; color: var(--green); background: rgba(3,199,90,0.09); padding: 2px 8px; border-radius: 3px; }
+.news-date { font-size: 10px; color: var(--muted2); font-family: 'Space Mono', monospace; margin-left: auto; }
+.news-title { font-size: 14px; font-weight: 500; line-height: 1.6; margin-bottom: 5px; }
+.news-title a { color: var(--text); text-decoration: none; }
+.news-title a:hover { color: var(--green); }
+.news-desc { font-size: 12px; color: var(--muted2); line-height: 1.6; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.load-more-btn { width: 100%; padding: 12px; background: transparent; border: 1px solid var(--border); color: var(--muted2); border-radius: 8px; font-size: 13px; cursor: pointer; font-family: 'Space Mono', monospace; transition: all 0.2s; margin-top: 12px; }
+.load-more-btn:hover { border-color: var(--green); color: var(--green); }
+
+.empty { text-align: center; padding: 80px 20px; color: var(--muted); }
+.empty-icon { font-size: 36px; margin-bottom: 10px; }
+.empty-text { font-size: 13px; }
+
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+@media (max-width: 900px) {
+  .layout { flex-direction: column; }
+  .sidebar { width: 100%; height: auto; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .charts-row { grid-template-columns: 1fr; }
+  .main { padding: 16px; }
+}
+</style>
+</head>
+<body>
+
+<div id="chartTooltip"></div>
+<div class="header">
+  <div class="logo">NAVER</div>
+  <div class="header-title">뉴스 검색 도구 · 新闻检索工具</div>
+  <div class="header-sub">OpenAPI v1</div>
+</div>
+
+<div class="layout">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <div class="s-section">
+      <div class="s-label">API 密钥</div>
+      <div class="api-toggle" onclick="toggleApi()">
+        <span id="apiArrow">▶</span> 点击展开密钥设置
+      </div>
+      <div class="api-hidden" id="apiFields">
+        <div class="form-group">
+          <label>CLIENT ID</label>
+          <input type="text" id="clientId" value="OPZELr0LhdthCSWlKeVW">
+        </div>
+        <div class="form-group">
+          <label>CLIENT SECRET</label>
+          <input type="password" id="clientSecret" value="CK2Bzv6Shq">
+        </div>
+      </div>
+    </div>
+
+    <div class="s-section">
+      <div class="s-label">搜索条件</div>
+      <div class="form-group">
+        <label>关键词</label>
+        <input type="text" id="keyword" placeholder="뉴진스" value="뉴진스">
+      </div>
+      <div class="form-group">
+        <label>排序方式</label>
+        <select id="sortOrder">
+          <option value="date">按时间（最新优先）</option>
+          <option value="sim">按相关度</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="s-section">
+      <div class="s-label">日期筛选</div>
+      <div class="tab-row">
+        <button class="tab-btn active" onclick="setDateMode('single',this)">单日</button>
+        <button class="tab-btn" onclick="setDateMode('range',this)">范围</button>
+        <button class="tab-btn" onclick="setDateMode('none',this)">不限</button>
+      </div>
+      <div class="date-single show" id="dateSingle">
+        <div class="form-group">
+          <label>日期</label>
+          <input type="date" id="singleDate">
+        </div>
+      </div>
+      <div class="date-range" id="dateRange">
+        <div class="form-group">
+          <label>开始</label>
+          <input type="date" id="startDate">
+        </div>
+        <div class="form-group">
+          <label>结束</label>
+          <input type="date" id="endDate">
+        </div>
+      </div>
+      <div style="font-size:11px;color:var(--muted);line-height:1.5;margin-top:4px;">
+        ※ Naver API 最多返回 1000 条，超出部分无法获取（官方限制）
+      </div>
+    </div>
+
+    <button class="search-btn" id="searchBtn" onclick="startSearch()">🔍 搜索全部新闻</button>
+    <button class="stop-btn" id="stopBtn" onclick="stopSearch()">⏹ 停止搜索</button>
+
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+
+    <!-- PROGRESS -->
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-top">
+        <div class="spinner"></div>
+        <div>
+          <div class="progress-label" id="progressLabel">正在获取新闻...</div>
+          <div class="progress-sub" id="progressSub">准备中</div>
+        </div>
+      </div>
+      <div class="progress-track">
+        <div class="progress-bar" id="progressBar"></div>
+      </div>
+    </div>
+
+    <!-- ERROR -->
+    <div class="status-bar" id="errorBar">
+      <span id="errorText"></span>
+    </div>
+
+    <!-- STATS -->
+    <div id="statsSection" style="display:none;">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-num" id="statTotal">0</div>
+          <div class="stat-label">符合条件总数</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="statSources">0</div>
+          <div class="stat-label">涉及媒体数</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="statTopSource" style="font-size:14px;padding-top:4px;">—</div>
+          <div class="stat-label">报道最多媒体</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="statTopCount">0</div>
+          <div class="stat-label">最多媒体篇数</div>
+        </div>
+      </div>
+      <div class="charts-row">
+        <div class="chart-card">
+          <div class="chart-title">📰 媒体报道数量 TOP 10</div>
+          <div id="sourceChart"></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-title" id="dateChartTitle">📅 发布时间分布</div>
+          <div id="dateChart"></div>
+        </div>
+      </div>
+
+      <!-- WORD CLOUD -->
+      <div class="wordcloud-card">
+        <div class="chart-title">☁ 高频词云 TOP 50</div>
+        <div class="wordcloud-canvas" id="wordCloud"></div>
+      </div>
+    </div>
+
+    <!-- RESULTS -->
+    <div id="resultsSection" style="display:none;">
+      <div class="results-header">
+        <div class="results-count">共 <b id="totalCount">0</b> 条新闻</div>
+        <div class="action-btns">
+          <button class="action-btn" onclick="copyAll()">📋 复制全部</button>
+          <button class="action-btn" onclick="exportCSV()">⬇ 导出 CSV</button>
+          <button class="action-btn" onclick="exportExcel()">📊 导出 Excel</button>
+        </div>
+      </div>
+      <!-- inline filter -->
+      <input class="filter-input" type="text" id="filterInput" placeholder="在结果中搜索标题关键词…" oninput="filterResults()">
+      <div class="news-list" id="newsList"></div>
+      <button class="load-more-btn" id="loadMoreBtn" onclick="showMore()" style="display:none;">
+        显示更多 ↓ <span id="loadMoreLabel"></span>
+      </button>
+    </div>
+
+    <div id="emptyState" class="empty">
+      <div class="empty-icon">🔍</div>
+      <div class="empty-text" id="emptyText">在左侧设置条件后点击搜索</div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+let allResults = [];
+let displayedCount = 0;
+const PAGE_SIZE = 50;
+let dateMode = 'single';
+let shouldStop = false;
+let currentSearchMode = 'single'; // track what mode was used for the search
+
+// ── helpers ──────────────────────────────────────────────
+function toggleApi() {
+  const f = document.getElementById('apiFields'), a = document.getElementById('apiArrow');
+  f.classList.toggle('show');
+  a.textContent = f.classList.contains('show') ? '▼' : '▶';
+}
+function setDateMode(mode, btn) {
+  dateMode = mode;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('dateSingle').className = 'date-single' + (mode === 'single' ? ' show' : '');
+  document.getElementById('dateRange').className = 'date-range' + (mode === 'range' ? ' show' : '');
+}
+function stripHtml(h) {
+  return (h||'').replace(/<[^>]+>/g,'').replace(/&quot;/g,'"').replace(/&#039;/g,"'").replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&apos;/g,"'");
+}
+function fmtDate(pub) {
+  try { const d=new Date(pub); return d.toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}); } catch { return pub; }
+}
+function getSource(link, orig) {
+  try {
+    let host = new URL(orig||link).hostname.replace(/^www\./,'');
+    const map = {
+      'yna.co.kr':'연합뉴스','yonhapnews.co.kr':'연합뉴스','hani.co.kr':'한겨레',
+      'chosun.com':'조선일보','donga.com':'동아일보','joongang.co.kr':'중앙일보',
+      'joins.com':'중앙일보','mk.co.kr':'매일경제','hankyung.com':'한국경제',
+      'ohmynews.com':'오마이뉴스','pressian.com':'프레시안','kbs.co.kr':'KBS',
+      'mbc.co.kr':'MBC','sbs.co.kr':'SBS','jtbc.co.kr':'JTBC',
+      'tvchosun.com':'TV조선','mbn.co.kr':'MBN','ytn.co.kr':'YTN',
+      'news1.kr':'뉴스1','newsis.com':'뉴시스','xportsnews.com':'엑스포츠뉴스',
+      'dispatch.co.kr':'디스패치','starnews.co.kr':'스타뉴스','mydaily.co.kr':'마이데일리',
+      'osen.co.kr':'OSEN','tvreport.co.kr':'TV리포트','heraldcorp.com':'헤럴드경제',
+      'hankookilbo.com':'한국일보','kyunghyang.com':'경향신문','munhwa.com':'문화일보',
+      'segye.com':'세계일보','seoul.co.kr':'서울신문','kukinews.com':'쿠키뉴스',
+      'newspim.com':'뉴스핌','edaily.co.kr':'이데일리','mt.co.kr':'머니투데이',
+      'inews24.com':'아이뉴스24','zdnet.co.kr':'ZDNet Korea','etnews.com':'전자신문',
+      'dt.co.kr':'디지털타임스','wikitree.co.kr':'위키트리','insight.co.kr':'인사이트',
+      'topstarnews.net':'탑스타뉴스','tenasia.co.kr':'텐아시아','newsen.com':'뉴센',
+      'sportsworldi.com':'스포츠월드','isplus.joins.com':'일간스포츠',
+      'sports.chosun.com':'스포츠조선','sports.donga.com':'스포츠동아',
+      'star.mt.co.kr':'스타투데이','news.naver.com':'네이버뉴스',
+    };
+    return map[host] || host;
+  } catch { return '기타'; }
+}
+
+function setProgress(label, sub, pct) {
+  document.getElementById('progressLabel').textContent = label;
+  document.getElementById('progressSub').textContent = sub;
+  document.getElementById('progressBar').style.width = pct + '%';
+}
+function showError(msg) {
+  document.getElementById('errorBar').className = 'status-bar show';
+  document.getElementById('errorText').textContent = msg;
+}
+function hideError() { document.getElementById('errorBar').className = 'status-bar'; }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ── SEARCH ──────────────────────────────────────────────
+async function fetchPage(clientId, clientSecret, query, start, sort) {
+  const url = `https://openapi.naver.com/v1/search/news.json?query=${query}&display=100&start=${start}&sort=${sort}`;
+  const headers = { 'X-Naver-Client-Id': clientId, 'X-Naver-Client-Secret': clientSecret };
+  let response, data;
+  try {
+    response = await fetch(url, { headers });
+    if (!response.ok) throw new Error('direct');
+    data = await response.json();
+  } catch {
+    const proxy = 'https://cors-anywhere.herokuapp.com/';
+    response = await fetch(proxy + url, { headers: { ...headers, 'X-Requested-With': 'XMLHttpRequest' } });
+    data = await response.json();
+  }
+  if (data.errorCode) throw new Error(`${data.errorMessage}（${data.errorCode}）`);
+  return data;
+}
+
+async function startSearch() {
+  const clientId = document.getElementById('clientId').value.trim();
+  const clientSecret = document.getElementById('clientSecret').value.trim();
+  const keyword = document.getElementById('keyword').value.trim();
+  const sort = document.getElementById('sortOrder').value;
+
+  if (!clientId || !clientSecret) {
+    showError('请填写 Client ID 和 Client Secret');
+    document.getElementById('apiFields').classList.add('show');
+    document.getElementById('apiArrow').textContent = '▼';
+    return;
+  }
+  if (!keyword) { showError('请输入搜索关键词'); return; }
+
+  let filterStart = '', filterEnd = '';
+  if (dateMode === 'single') { filterStart = filterEnd = document.getElementById('singleDate').value; }
+  else if (dateMode === 'range') {
+    filterStart = document.getElementById('startDate').value;
+    filterEnd = document.getElementById('endDate').value;
+  }
+
+  currentSearchMode = dateMode;
+
+  hideError();
+  allResults = [];
+  displayedCount = 0;
+  shouldStop = false;
+  document.getElementById('searchBtn').disabled = true;
+  document.getElementById('stopBtn').classList.add('show');
+  document.getElementById('progressWrap').classList.add('show');
+  document.getElementById('statsSection').style.display = 'none';
+  document.getElementById('resultsSection').style.display = 'none';
+  document.getElementById('emptyState').style.display = 'none';
+  document.getElementById('newsList').innerHTML = '';
+  document.getElementById('filterInput').value = '';
+
+  const query = encodeURIComponent(keyword);
+
+  try {
+    setProgress(`正在搜索「${keyword}」`, '获取第 1 页...', 5);
+    const first = await fetchPage(clientId, clientSecret, query, 1, sort);
+    const apiTotal = first.total || 0;
+    const maxFetch = Math.min(apiTotal, 1000);
+    const totalPages = Math.ceil(maxFetch / 100);
+
+    let collected = first.items || [];
+
+    for (let page = 2; page <= totalPages; page++) {
+      if (shouldStop) break;
+      const pct = Math.round((page / totalPages) * 90);
+      setProgress(`正在搜索「${keyword}」`, `获取第 ${page} / ${totalPages} 页（已收集 ${collected.length} 条）`, pct);
+      await sleep(120);
+      const data = await fetchPage(clientId, clientSecret, query, (page - 1) * 100 + 1, sort);
+      collected = collected.concat(data.items || []);
+    }
+
+    setProgress('正在处理结果...', `共抓取 ${collected.length} 条，正在按日期过滤`, 95);
+    await sleep(50);
+
+    let filtered = collected;
+    if (filterStart || filterEnd) {
+      filtered = collected.filter(item => {
+        try {
+          const d = new Date(item.pubDate).toISOString().slice(0, 10);
+          if (filterStart && d < filterStart) return false;
+          if (filterEnd && d > filterEnd) return false;
+          return true;
+        } catch { return true; }
+      });
+    }
+
+    allResults = filtered;
+    document.getElementById('progressWrap').classList.remove('show');
+    document.getElementById('stopBtn').classList.remove('show');
+    document.getElementById('searchBtn').disabled = false;
+
+    if (filtered.length === 0) {
+      document.getElementById('emptyState').style.display = 'block';
+      document.getElementById('emptyText').textContent =
+        filterStart ? `「${keyword}」在该日期范围内没有找到新闻` : `没有找到关于「${keyword}」的新闻`;
+      return;
+    }
+
+    // determine if single-day: filterStart === filterEnd and both set
+    const isSingleDay = (currentSearchMode === 'single') || 
+      (currentSearchMode === 'range' && filterStart && filterEnd && filterStart === filterEnd);
+
+    renderStats(filtered, isSingleDay);
+    renderWordCloud(filtered, keyword);
+    renderResultsInit();
+
+  } catch (err) {
+    document.getElementById('progressWrap').classList.remove('show');
+    document.getElementById('stopBtn').classList.remove('show');
+    document.getElementById('searchBtn').disabled = false;
+    showError(`搜索失败：${err.message}。请确认 API 密钥正确，并在电脑浏览器中使用此工具。`);
+  }
+}
+
+function stopSearch() {
+  shouldStop = true;
+  document.getElementById('stopBtn').classList.remove('show');
+  document.getElementById('searchBtn').disabled = false;
+  document.getElementById('progressWrap').classList.remove('show');
+  if (allResults.length > 0) {
+    const isSingleDay = currentSearchMode === 'single';
+    renderStats(allResults, isSingleDay);
+    renderWordCloud(allResults, document.getElementById('keyword').value);
+    renderResultsInit();
+  }
+}
+
+// ── STATS ────────────────────────────────────────────────
+function renderStats(items, isSingleDay) {
+  document.getElementById('statsSection').style.display = 'block';
+  document.getElementById('statTotal').textContent = items.length.toLocaleString();
+
+  const sc = {};
+  items.forEach(item => { const s = getSource(item.link, item.originallink); sc[s] = (sc[s]||0)+1; });
+  const sorted = Object.entries(sc).sort((a,b) => b[1]-a[1]);
+  document.getElementById('statSources').textContent = sorted.length;
+
+  const topEl = document.getElementById('statTopSource');
+  const topCntEl = document.getElementById('statTopCount');
+  if (sorted.length) {
+    topEl.textContent = sorted[0][0];
+    topEl.style.fontSize = sorted[0][0].length > 7 ? '12px' : sorted[0][0].length > 4 ? '15px' : '22px';
+    topCntEl.textContent = sorted[0][1];
+  }
+
+  const maxV = sorted[0]?.[1] || 1;
+  document.getElementById('sourceChart').innerHTML = sorted.slice(0,10).map(([name,cnt]) => `
+    <div class="bar-row">
+      <div class="bar-label" title="${name}">${name}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${(cnt/maxV*100).toFixed(1)}%"></div></div>
+      <div class="bar-count">${cnt}</div>
+    </div>`).join('');
+
+  // ── TIME DISTRIBUTION: hourly vs daily ──
+  if (isSingleDay) {
+    // Hourly distribution 0–23 (always in order 0,1,2...23)
+    document.getElementById('dateChartTitle').textContent = '🕐 当日各小时发布分布';
+    const hc = new Array(24).fill(0);
+    items.forEach(item => {
+      try { hc[new Date(item.pubDate).getHours()]++; } catch {}
+    });
+    const maxH = Math.max(...hc, 1);
+    const barsHtml = hc.map((cnt, h) => {
+      const barH = Math.max(2, (cnt / maxH * 70)).toFixed(0);
+      const label = String(h).padStart(2, '0');
+      return `<div class="tl-col" style="min-width:20px;" data-tip="${label}:00  ${cnt}条">
+        <div class="tl-count ${cnt===0?'zero':''}">${cnt||''}</div>
+        <div class="tl-bar" style="height:${barH}px;width:16px;"></div>
+        <div class="tl-label">${label}</div>
+      </div>`;
+    }).join('');
+    document.getElementById('dateChart').innerHTML = `<div class="timeline-bars">${barsHtml}</div>`;
+    // attach tooltip events
+    document.getElementById('dateChart').querySelectorAll('.tl-col').forEach(col => {
+      col.addEventListener('mouseenter', e => showTip(e, col.dataset.tip));
+      col.addEventListener('mousemove', e => moveTip(e));
+      col.addEventListener('mouseleave', hideTip);
+    });
+  } else {
+    // Daily distribution
+    document.getElementById('dateChartTitle').textContent = '📅 发布时间分布（按日）';
+    const dc = {};
+    items.forEach(item => { try { const d = new Date(item.pubDate).toISOString().slice(0,10); dc[d]=(dc[d]||0)+1; } catch{} });
+    const dates = Object.keys(dc).sort();
+    const maxD = Math.max(...Object.values(dc), 1);
+    if (dates.length) {
+      const barsHtml = dates.map(d => {
+        const barH = Math.max(3, (dc[d]/maxD*70)).toFixed(0);
+        return `<div class="tl-col" data-tip="${d}: ${dc[d]}条">
+          <div class="tl-count">${dc[d]}</div>
+          <div class="tl-bar" style="height:${barH}px"></div>
+          <div class="tl-label">${d.slice(5)}</div>
+        </div>`;
+      }).join('');
+      document.getElementById('dateChart').innerHTML = `<div class="timeline-bars">${barsHtml}</div>`;
+      document.getElementById('dateChart').querySelectorAll('.tl-col').forEach(col => {
+        col.addEventListener('mouseenter', e => showTip(e, col.dataset.tip));
+        col.addEventListener('mousemove', e => moveTip(e));
+        col.addEventListener('mouseleave', hideTip);
+      });
+    } else {
+      document.getElementById('dateChart').innerHTML = '<div style="color:var(--muted);font-size:12px;">暂无数据</div>';
+    }
+  }
+}
+
+// ── WORD CLOUD ────────────────────────────────────────────
+function buildWordFreq(items, searchKeyword) {
+  // Korean stop words + common short words to filter
+  const stopwords = new Set([
+    '이','가','을','를','은','는','의','에','에서','로','으로','과','와','도','만','도','도',
+    '에서','에게','한','하','한','및','등','이','그','저','것','수','때','위해','있는','있다',
+    '했다','했던','하는','하고','하여','하였','대한','대해','통해','또는','그리고','하지만',
+    '뉴스','기자','보도','취재','기사','내용','관련','지난','현재','올해','작년','오늘',
+    '말했다','밝혔다','전했다','따르면','알려졌다','예정','계획','진행','진행된','위한',
+    'the','a','an','in','on','at','to','of','for','and','or','but','is','are','was','were',
+    '...', '·', '-', '|', '&', searchKeyword.toLowerCase(),
+    // common Korean particles that might slip through
+    '니다','습니다','ㅡ','ㅣ','ㅏ','ㅗ',
+  ]);
+
+  const freq = {};
+  items.forEach(item => {
+    const text = stripHtml(item.title + ' ' + (item.description || ''));
+    // Split by whitespace and punctuation, keep Korean/English words
+    const words = text.split(/[\s\u3000\,\.\!\?\;\:\"\'\(\)\[\]\{\}\<\>\/\\\|\+\=\@\#\$\%\^\&\*\~\`]+/)
+      .map(w => w.trim())
+      .filter(w => {
+        if (!w || w.length < 2) return false;
+        if (stopwords.has(w.toLowerCase())) return false;
+        // must have meaningful characters (Korean or English letters)
+        if (!/[가-힣a-zA-Z]/.test(w)) return false;
+        // filter pure numbers
+        if (/^\d+$/.test(w)) return false;
+        return true;
+      });
+    words.forEach(w => {
+      const key = w;
+      freq[key] = (freq[key] || 0) + 1;
+    });
+  });
+  return Object.entries(freq).sort((a,b) => b[1]-a[1]).slice(0, 50);
+}
+
+function renderWordCloud(items, keyword) {
+  const words = buildWordFreq(items, keyword);
+  if (!words.length) return;
+
+  const container = document.getElementById('wordCloud');
+  container.innerHTML = '';
+  const W = container.clientWidth || 600;
+  const H = 220;
+
+  const maxFreq = words[0][1];
+  const minFreq = words[words.length-1][1];
+  const colors = ['#03C75A','#00a8e8','#ff6b6b','#ffd166','#c77dff','#4cc9f0','#f77f00','#7bed9f','#ff9ff3','#54a0ff'];
+
+  // Simple spiral placement
+  const placed = [];
+  function overlaps(x, y, w, h) {
+    for (const p of placed) {
+      if (x < p.x + p.w && x + w > p.x && y < p.y + p.h && y + h > p.y) return true;
+    }
+    return false;
+  }
+
+  const tempSpan = document.createElement('span');
+  tempSpan.style.visibility = 'hidden';
+  tempSpan.style.position = 'absolute';
+  tempSpan.style.fontFamily = "'Noto Sans KR', sans-serif";
+  tempSpan.style.fontWeight = '700';
+  document.body.appendChild(tempSpan);
+
+  words.forEach(([word, cnt], i) => {
+    const ratio = minFreq === maxFreq ? 1 : (cnt - minFreq) / (maxFreq - minFreq);
+    const fontSize = Math.round(12 + ratio * 30);
+    const color = colors[i % colors.length];
+
+    tempSpan.style.fontSize = fontSize + 'px';
+    tempSpan.textContent = word;
+    const tw = tempSpan.offsetWidth + 10;
+    const th = fontSize + 8;
+
+    // Spiral search for position
+    let placed_ok = false;
+    const cx = W / 2, cy = H / 2;
+    for (let r = 0; r < Math.max(W, H); r += 5) {
+      const steps = Math.max(1, Math.round(2 * Math.PI * r / 8));
+      for (let s = 0; s < steps; s++) {
+        const angle = (s / steps) * 2 * Math.PI + i * 0.3;
+        const x = cx + r * Math.cos(angle) - tw/2;
+        const y = cy + r * Math.sin(angle) - th/2;
+        if (x < 0 || x + tw > W || y < 0 || y + th > H) continue;
+        if (!overlaps(x, y, tw, th)) {
+          placed.push({x, y, w: tw, h: th});
+          const el = document.createElement('span');
+          el.className = 'word-tag';
+          el.style.cssText = `left:${x}px;top:${y}px;font-size:${fontSize}px;color:${color};opacity:${0.6 + ratio * 0.4};`;
+          el.dataset.tip = `${word}  出现 ${cnt} 次`;
+          el.textContent = word;
+          el.addEventListener('mouseenter', e => showTip(e, el.dataset.tip));
+          el.addEventListener('mousemove', e => moveTip(e));
+          el.addEventListener('mouseleave', hideTip);
+          container.appendChild(el);
+          placed_ok = true;
+          break;
+        }
+      }
+      if (placed_ok) break;
+    }
+  });
+
+  document.body.removeChild(tempSpan);
+}
+
+// ── TOOLTIP ──────────────────────────────────────────────
+const _tt = () => document.getElementById('chartTooltip');
+function showTip(e, text) {
+  const t = _tt(); t.textContent = text; t.classList.add('show');
+  moveTip(e);
+}
+function moveTip(e) {
+  const t = _tt();
+  let x = e.clientX + 14, y = e.clientY - 32;
+  if (x + 160 > window.innerWidth) x = e.clientX - 160;
+  t.style.left = x + 'px'; t.style.top = y + 'px';
+}
+function hideTip() { _tt().classList.remove('show'); }
+
+// ── RENDER ───────────────────────────────────────────────
+function makeCardHtml(item, idx) {
+  const title = stripHtml(item.title);
+  const desc = stripHtml(item.description);
+  const src = getSource(item.link, item.originallink);
+  const date = fmtDate(item.pubDate);
+  const link = item.originallink || item.link;
+  return `<div class="news-card" data-title="${title.toLowerCase()}" data-idx="${idx}">
+    <div class="news-meta">
+      <span class="news-idx">#${idx + 1}</span>
+      ${src ? `<span class="news-src">${src}</span>` : ''}
+      <span class="news-date">${date}</span>
+    </div>
+    <div class="news-title"><a href="${link}" target="_blank" rel="noopener">${title}</a></div>
+    ${desc ? `<div class="news-desc">${desc}</div>` : ''}
+  </div>`;
+}
+
+function renderResultsInit() {
+  document.getElementById('resultsSection').style.display = 'block';
+  document.getElementById('totalCount').textContent = allResults.length.toLocaleString();
+  const list = document.getElementById('newsList');
+  const chunk = allResults.slice(0, PAGE_SIZE);
+  list.innerHTML = chunk.map((item, i) => makeCardHtml(item, i)).join('');
+  displayedCount = chunk.length;
+  updateLoadMore();
+}
+
+function showMore() {
+  const list = document.getElementById('newsList');
+  const filterVal = document.getElementById('filterInput').value.toLowerCase().trim();
+  const toShow = allResults.slice(displayedCount, displayedCount + PAGE_SIZE);
+  toShow.forEach((item, i) => {
+    list.insertAdjacentHTML('beforeend', makeCardHtml(item, displayedCount + i));
+  });
+  displayedCount += toShow.length;
+  if (filterVal) filterResults();
+  updateLoadMore();
+}
+
+function updateLoadMore() {
+  const btn = document.getElementById('loadMoreBtn');
+  const remaining = allResults.length - displayedCount;
+  if (remaining > 0) {
+    btn.style.display = 'block';
+    document.getElementById('loadMoreLabel').textContent = `（还剩 ${remaining} 条未显示）`;
+  } else {
+    btn.style.display = 'none';
+  }
+}
+
+function filterResults() {
+  const val = document.getElementById('filterInput').value.toLowerCase().trim();
+  let visible = 0;
+  document.querySelectorAll('.news-card').forEach(card => {
+    const title = card.getAttribute('data-title') || '';
+    const match = !val || title.includes(val);
+    card.classList.toggle('hidden', !match);
+    if (match) visible++;
+  });
+  document.getElementById('totalCount').textContent = val
+    ? `${visible} / ${allResults.length.toLocaleString()}`
+    : allResults.length.toLocaleString();
+}
+
+// ── EXPORT ───────────────────────────────────────────────
+function copyAll() {
+  if (!allResults.length) return;
+  const text = allResults.map((item, i) => [
+    `[${i+1}] ${stripHtml(item.title)}`,
+    `媒体：${getSource(item.link, item.originallink)}  时间：${fmtDate(item.pubDate)}`,
+    `链接：${item.originallink||item.link}`,
+  ].join('\n')).join('\n\n');
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = event.target;
+    btn.textContent = '✅ 已复制'; setTimeout(()=>btn.textContent='📋 复制全部', 2000);
+  });
+}
+
+function exportCSV() {
+  if (!allResults.length) return;
+  const rows = [['序号','标题','媒体','发布时间','链接','摘要']];
+  allResults.forEach((item, i) => rows.push([
+    i+1, stripHtml(item.title), getSource(item.link,item.originallink),
+    fmtDate(item.pubDate), item.originallink||item.link, stripHtml(item.description),
+  ]));
+  const csv = '\uFEFF' + rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
+  a.download = `naver_news_${document.getElementById('keyword').value}_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+
+function exportExcel() {
+  if (!allResults.length) return;
+  const keyword = document.getElementById('keyword').value;
+
+  // ── Sheet 1: News list ──
+  const newsData = [['序号','标题','媒体','发布时间','链接','摘要']];
+  allResults.forEach((item, i) => newsData.push([
+    i+1,
+    stripHtml(item.title),
+    getSource(item.link, item.originallink),
+    fmtDate(item.pubDate),
+    item.originallink || item.link,
+    stripHtml(item.description),
+  ]));
+
+  // ── Sheet 2: Source stats ──
+  const sc = {};
+  allResults.forEach(item => { const s = getSource(item.link, item.originallink); sc[s]=(sc[s]||0)+1; });
+  const srcData = [['媒体','新闻数量']];
+  Object.entries(sc).sort((a,b)=>b[1]-a[1]).forEach(([name,cnt]) => srcData.push([name, cnt]));
+
+  // ── Sheet 3: Time distribution ──
+  const isSingleDay = currentSearchMode === 'single';
+  let timeData;
+  if (isSingleDay) {
+    timeData = [['小时','新闻数量']];
+    const hc = {};
+    for (let h=0;h<24;h++) hc[h]=0;
+    allResults.forEach(item => { try { hc[new Date(item.pubDate).getHours()]++; } catch{} });
+    for (let h=0;h<24;h++) timeData.push([`${String(h).padStart(2,'0')}:00`, hc[h]]);
+  } else {
+    timeData = [['日期','新闻数量']];
+    const dc = {};
+    allResults.forEach(item => { try { const d=new Date(item.pubDate).toISOString().slice(0,10); dc[d]=(dc[d]||0)+1; } catch{} });
+    Object.keys(dc).sort().forEach(d => timeData.push([d, dc[d]]));
+  }
+
+  // ── Sheet 4: Word frequency ──
+  const wf = buildWordFreq(allResults, keyword);
+  const wordData = [['词语','出现次数']];
+  wf.forEach(([w,c]) => wordData.push([w, c]));
+
+  // Build workbook
+  const wb = XLSX.utils.book_new();
+  const ws1 = XLSX.utils.aoa_to_sheet(newsData);
+  ws1['!cols'] = [{wch:6},{wch:50},{wch:16},{wch:20},{wch:60},{wch:40}];
+  XLSX.utils.book_append_sheet(wb, ws1, '新闻列表');
+
+  const ws2 = XLSX.utils.aoa_to_sheet(srcData);
+  ws2['!cols'] = [{wch:20},{wch:12}];
+  XLSX.utils.book_append_sheet(wb, ws2, '媒体统计');
+
+  const ws3 = XLSX.utils.aoa_to_sheet(timeData);
+  ws3['!cols'] = [{wch:12},{wch:12}];
+  XLSX.utils.book_append_sheet(wb, ws3, isSingleDay ? '小时分布' : '日期分布');
+
+  const ws4 = XLSX.utils.aoa_to_sheet(wordData);
+  ws4['!cols'] = [{wch:20},{wch:12}];
+  XLSX.utils.book_append_sheet(wb, ws4, '高频词统计');
+
+  XLSX.writeFile(wb, `naver_news_${keyword}_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+
+// Enter key
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && document.activeElement.id === 'keyword') startSearch();
+});
+
+// Init dates — default to today (Korea time KST = UTC+9)
+const todayKST = new Date(Date.now() + 9*3600*1000).toISOString().slice(0,10);
+document.getElementById('singleDate').value = todayKST;
+document.getElementById('startDate').value = todayKST;
+document.getElementById('endDate').value = todayKST;
+</script>
+</body>
+</html>
